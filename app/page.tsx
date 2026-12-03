@@ -135,7 +135,7 @@ export default function Home() {
           <section className={`result-panel ${isDrawing ? 'is-drawing' : ''} ${selected ? 'has-winner' : ''}`} aria-labelledby="result-title">
             {selected && <div className="winner-burst" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /><span /></div>}
             <p className="panel-label">RESULT STAGE</p>
-            <h2 id="result-title">{selected ? 'This gift goes to' : isDrawing ? 'Choosing a name' : 'One name will resolve'}</h2>
+            <h2 id="result-title">{selected ?  `${drawer}'s gift goes to` : isDrawing ? (drawer ? `${drawer} is choosing a name` : 'Choosing a name') : 'One name will resolve'}</h2>
             <div className={`result-name ${selected ? 'revealed' : ''} ${isDrawing ? 'drawing' : ''}`} aria-live="polite" aria-atomic="true">
               {selected
                 ? selected.split('').map((character, index) => (
