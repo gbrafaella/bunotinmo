@@ -351,6 +351,11 @@ h1 {
   outline-offset: 0;
 }
 
+.add-form input:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
 .add-form button,
 .draw-button {
   border: 1px solid var(--cobalt-dark);
@@ -370,6 +375,11 @@ h1 {
 .add-form button:hover,
 .add-form button:focus-visible {
   background: var(--cobalt-dark);
+}
+
+.add-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
 }
 
 .form-feedback {

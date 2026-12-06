@@ -27,28 +27,36 @@ export default function Home() {
   const [addError, setAddError] = useState('')
   const [firebaseError, setFirebaseError] = useState('')
   const [firebaseStatus, setFirebaseStatus] = useState<'connecting' | 'ready' | 'error'>('connecting')
+  const [registrationEnabled, setRegistrationEnabled] = useState(true)
+  const [registrationStatus, setRegistrationStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [registrationError, setRegistrationError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [drawer, setDrawer] = useState('')
   const [rollingName, setRollingName] = useState<string | null>(null)
   const [isDrawing, setIsDrawing] = useState(false)
-  const formError = addError || firebaseError
+  const formError = addError || registrationError || firebaseError
 
   useEffect(() => {
     const firebase = getFirebaseClient()
     if (!firebase) {
       setFirebaseStatus('error')
       setFirebaseError('Firebase is not configured. Follow the setup steps in docs/FIREBASE_SETUP.md.')
+      setRegistrationEnabled(false)
+      setRegistrationStatus('error')
       return
     }
 
     let unsubscribeFriends: (() => void) | undefined
+    let unsubscribeRegistration: (() => void) | undefined
     let signInRequested = false
 
     const unsubscribeAuth = onAuthStateChanged(
       firebase.auth,
       (user) => {
         if (!user) {
+          unsubscribeFriends?.()
+          unsubscribeRegistration?.()
           if (!signInRequested) {
             signInRequested = true
             void signInAnonymously(firebase.auth).catch((error: unknown) => {
@@ -61,6 +69,8 @@ export default function Home() {
         }
 
         unsubscribeFriends?.()
+        unsubscribeRegistration?.()
+        setRegistrationStatus('loading')
         const participants = collection(firebase.db, 'users', user.uid, 'participants')
         unsubscribeFriends = onSnapshot(
           query(participants, orderBy('createdAt', 'asc')),
@@ -77,6 +87,30 @@ export default function Home() {
             setFirebaseError('Could not load saved names. Check your Firestore setup and security rules.')
           },
         )
+
+        unsubscribeRegistration = onSnapshot(
+          doc(firebase.db, 'settings', 'registration'),
+          (snapshot) => {
+            const enabled = snapshot.exists() ? snapshot.data().enabled : true
+            if (typeof enabled !== 'boolean') {
+              console.error('The Firestore registration setting must contain a boolean "enabled" field.')
+              setRegistrationEnabled(false)
+              setRegistrationStatus('error')
+              setRegistrationError('The name-entry setting is invalid. Check the Firestore registration document.')
+              return
+            }
+
+            setRegistrationEnabled(enabled)
+            setRegistrationStatus('ready')
+            setRegistrationError('')
+          },
+          (error: Error) => {
+            console.error('Loading the name-entry setting from Firebase failed.', error)
+            setRegistrationEnabled(false)
+            setRegistrationStatus('error')
+            setRegistrationError('Could not check whether adding names is enabled. Check Firestore rules.')
+          },
+        )
       },
       (error: Error) => {
         console.error('Firebase authentication state could not be read.', error)
@@ -88,11 +122,17 @@ export default function Home() {
     return () => {
       unsubscribeAuth()
       unsubscribeFriends?.()
+      unsubscribeRegistration?.()
     }
   }, [])
 
   async function addFriend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (registrationStatus !== 'ready' || !registrationEnabled) {
+      setAddError('Adding names is currently disabled.')
+      return
+    }
+
     const name = newFriend.trim()
 
     if (!name) {
@@ -234,7 +274,7 @@ export default function Home() {
               </select>
               <small>The person drawing won’t be selected.</small>
             </label>
-            {/* <form className="add-form" onSubmit={addFriend}>
+            <form className="add-form" onSubmit={addFriend}>
               <label className="sr-only" htmlFor="new-friend">Friend name</label>
               <input
                 id="new-friend"
@@ -245,14 +285,18 @@ export default function Home() {
                 }}
                 aria-describedby={formError ? 'friend-error' : undefined}
                 maxLength={80}
-                placeholder="Add a friend"
-                disabled={firebaseStatus !== 'ready' || isSaving}
+                placeholder={registrationStatus === 'ready' && !registrationEnabled ? 'Adding names is disabled' : 'Add a friend'}
+                disabled={firebaseStatus !== 'ready' || registrationStatus !== 'ready' || !registrationEnabled || isSaving}
               />
-              <button type="submit" aria-label="Add friend" disabled={firebaseStatus !== 'ready' || isSaving}>
+              <button
+                type="submit"
+                aria-label="Add friend"
+                disabled={firebaseStatus !== 'ready' || registrationStatus !== 'ready' || !registrationEnabled || isSaving}
+              >
                 {isSaving ? 'Saving…' : 'Add'}
               </button>
               {formError && <p className="form-feedback" id="friend-error" role="alert">{formError}</p>}
-            </form> */}
+            </form>
           </section>
 
           <section className={`result-panel ${isDrawing ? 'is-drawing' : ''} ${selected ? 'has-winner' : ''}`} aria-labelledby="result-title">
